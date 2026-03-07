@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Article Search</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #f0f2f5;
+      --surface:     #ffffff;
+      --user-bubble: #4a90e2;
+      --user-text:   #ffffff;
+      --bot-bubble:  #ffffff;
+      --bot-text:    #2c2c2e;
+      --meta-text:   #8e8e93;
+      --border:      #e5e5ea;
+      --accent:      #4a90e2;
+      --shadow-sm:   0 1px 3px rgba(0,0,0,.08);
+      --shadow-md:   0 4px 12px rgba(0,0,0,.10);
+      --radius:      14px;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--bot-text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ---------- header ---------- */
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+    .header-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .header-icon svg { width: 20px; height: 20px; fill: #fff; }
+    .header-title { font-size: 17px; font-weight: 600; color: #1d1d1f; }
+    /* ============================================================ */
+    /* UPDATED: New subtitle to reflect AI-powered assistance */
+    .header-sub  { font-size: 12px; color: var(--meta-text); margin-top: 1px; }
+    /* ============================================================ */
+
+    /* ---------- chat window ---------- */
+    .chat-window {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .chat-window::-webkit-scrollbar { width: 6px; }
+    .chat-window::-webkit-scrollbar-track { background: transparent; }
+    .chat-window::-webkit-scrollbar-thumb {
+      background: #ccc; border-radius: 3px;
+    }
+
+    /* ---------- message row ---------- */
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      padding: 0 24px;
+      max-width: 100%;
+    }
+    .msg-row.user  { align-items: flex-end; }
+    .msg-row.bot   { align-items: flex-start; }
+
+    .msg-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--meta-text);
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      margin-bottom: 5px;
+      padding: 0 4px;
+    }
+
+    /* ---------- bubble ---------- */
+    .bubble {
+      max-width: 82%;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      line-height: 1.6;
+      box-shadow: var(--shadow-sm);
+      word-break: break-word;
+    }
+    .msg-row.user  .bubble {
+      background: var(--user-bubble);
+      color: var(--user-text);
+      border-bottom-right-radius: 4px;
+    }
+    .msg-row.bot   .bubble {
+      background: var(--bot-bubble);
+      color: var(--bot-text);
+      border-bottom-left-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* ---------- status bubble ---------- */
+    .status-bubble {
+      background: var(--bot-bubble);
+      border: 1px solid var(--border);
+      color: var(--meta-text);
+      font-size: 14px;
+      padding: 10px 16px;
+      border-radius: var(--radius);
+      border-bottom-left-radius: 4px;
+      max-width: 82%;
+      box-shadow: var(--shadow-sm);
+    }
+    .typing-dots {
+      display: inline-flex; gap: 4px; vertical-align: middle;
+    }
+    .typing-dots span {
+      display: block; width: 7px; height: 7px;
+      border-radius: 50%; background: var(--accent);
+      animation: bounce .9s infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: .15s; }
+    .typing-dots span:nth-child(3) { animation-delay: .30s; }
+    @keyframes bounce {
+      0%,60%,100% { transform: translateY(0); }
+      30%          { transform: translateY(-5px); }
+    }
+
+    /* ---------- article card inside bubble ---------- */
+    .article-card {
+      background: #f7f8fa;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 10px;
+    }
+    .article-card:first-of-type { margin-top: 0; }
+    .article-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #1d1d1f;
+      margin-bottom: 6px;
+    }
+    .article-content {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #555;
+      white-space: pre-line;
+    }
+    .expand-btn {
+      display: inline-block;
+      margin-top: 8px;
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 0;
+      transition: color .15s;
+    }
+    .expand-btn:hover { color: #357abd; text-decoration: underline; }
+
+    /* ============================================================ */
+    /* NEW: Feedback buttons styling */
+    .feedback-container {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .feedback-label {
+      font-size: 12px;
+      color: var(--meta-text);
+      font-weight: 500;
+    }
+    .feedback-btn {
+      padding: 6px 14px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all .2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .feedback-btn:hover {
+      background: #f7f8fa;
+      transform: translateY(-1px);
+    }
+    .feedback-btn.good { color: #34a853; }
+    .feedback-btn.good:hover { background: #e8f5e9; border-color: #34a853; }
+    .feedback-btn.bad { color: #ea4335; }
+    .feedback-btn.bad:hover { background: #fce8e6; border-color: #ea4335; }
+    .feedback-btn.selected {
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .feedback-btn.good.selected {
+      background: #e8f5e9;
+      border-color: #34a853;
+    }
+    .feedback-btn.bad.selected {
+      background: #fce8e6;
+      border-color: #ea4335;
+    }
+    .feedback-thanks {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 500;
+    }
+    /* ============================================================ */
+
+    /* ============================================================ */
+    /* NEW: Keywords badge styling */
+    .keywords-badge {
+      display: inline-block;
+      background: #e8f4fd;
+      color: #1a73e8;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      margin: 0 4px 4px 0;
+    }
+    /* ============================================================ */
+
+    /* ---------- input bar ---------- */
+    .input-bar {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      box-shadow: 0 -2px 8px rgba(0,0,0,.04);
+    }
+    .input-bar input {
+      flex: 1;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-family: inherit;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      outline: none;
+      background: #f7f8fa;
+      color: #1d1d1f;
+      transition: border-color .2s, background .2s;
+    }
+    .input-bar input:focus {
+      border-color: var(--accent);
+      background: #fff;
+    }
+    .input-bar input::placeholder { color: #aaa; }
+
+    .send-btn {
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: background .2s, transform .1s;
+      flex-shrink: 0;
+    }
+    .send-btn:hover  { background: #357abd; }
+    .send-btn:active { transform: scale(.92); }
+    .send-btn svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* ---------- welcome ---------- */
+    .welcome {
+      text-align: center;
+      color: var(--meta-text);
+      font-size: 14px;
+      padding: 40px 24px 0;
+      flex-shrink: 0;
+    }
+    .welcome-icon {
+      width: 52px; height: 52px;
+      background: linear-gradient(135deg, #4a90e2, #6aafe6);
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 14px;
+      box-shadow: var(--shadow-md);
+    }
+    .welcome-icon svg { width: 28px; height: 28px; fill: #fff; }
+    .welcome h2 { font-size: 18px; font-weight: 600; color: #1d1d1f; margin-bottom: 6px; }
+    /* ============================================================ */
+    /* UPDATED: More detailed welcome message */
+    .welcome p  { font-size: 14px; line-height: 1.5; max-width: 380px; margin: 0 auto; }
+    /* ============================================================ */
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-icon">
+    <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/></svg>
+  </div>
+  <div>
+    <div class="header-title">Health Article Search</div>
+    <!-- ============================================================ -->
+    <!-- UPDATED: New subtitle -->
+    <div class="header-sub">AI 助手會幫你理解需求並搜尋康健雜誌文章</div>
+    <!-- ============================================================ -->
+  </div>
+</div>
+
+<!-- Chat Window -->
+<div class="chat-window" id="chatWindow">
+  <!-- Welcome message (removed once user sends) -->
+  <div class="welcome" id="welcome">
+    <div class="welcome-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zm-1-11v4h2v-4h-1V9h-3v2h2z"/></svg>
+    </div>
+    <h2>你好！👋</h2>
+    <!-- ============================================================ -->
+    <!-- UPDATED: More detailed instructions -->
+    <p>
+      我是你的健康諮詢助手。你可以：<br/>
+      • 直接輸入關鍵字（如：高血壓、失眠）快速搜尋<br/>
+      • 或描述你的症狀，我會和你對話後幫你找到合適的文章
+    </p>
+    <!-- ============================================================ -->
+  </div>
+</div>
+
+<!-- Input Bar -->
+<div class="input-bar">
+  <!-- ============================================================ -->
+  <!-- UPDATED: New placeholder text -->
+  <input type="text" id="keywordInput" placeholder="輸入關鍵字或描述你的症狀…" />
+  <!-- ============================================================ -->
+  <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+    <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22,2 15,22 11,13 2,9" fill="#fff" stroke="#fff"/></svg>
+  </button>
+</div>
+
+<script>
+// ============================================================
+// NEW: Session management
+let sessionId = 'session_' + Date.now();
+// NEW: Store current feedback_id for tracking
+let currentFeedbackId = null;
+let currentKeywords = [];
+// ============================================================
+
+// global counter for unique card IDs across messages
+let cardId = 0;
+
+// allow Enter key to send
+document.getElementById('keywordInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
+});
+
+// truncate helper (character-based, better for CJK)
+function truncateChars(text, maxChars = 300) {
+  if (text.length <= maxChars) return { short: text, isTruncated: false };
+  return { short: text.slice(0, maxChars) + '…', isTruncated: true };
+}
+
+// toggle expand / collapse
+function toggleArticle(id) {
+  const shortEl = document.getElementById('short-' + id);
+  const fullEl  = document.getElementById('full-'  + id);
+  const btn     = document.getElementById('btn-'   + id);
+
+  if (fullEl.style.display === 'none') {
+    shortEl.style.display = 'none';
+    fullEl.style.display  = 'block';
+    btn.innerText = '收合 ▲';
+  } else {
+    shortEl.style.display = 'block';
+    fullEl.style.display  = 'none';
+    btn.innerText = '展開全文 ▼';
+  }
+}
+
+// append a user bubble
+function appendUserMsg(text) {
+  const row = document.createElement('div');
+  row.className = 'msg-row user';
+  row.innerHTML = `
+    <div class="msg-label">你</div>
+    <div class="bubble">${escapeHtml(text)}</div>
+  `;
+  document.getElementById('chatWindow').appendChild(row);
+  scrollToBottom();
+}
+
+// append a typing indicator
+function appendTyping() {
+  const row = document.createElement('div');
+  row.className = 'msg-row bot';
+  row.id = 'typing-row';
+  row.innerHTML = `
+    <div class="msg-label">Assistant</div>
+    <div class="status-bubble">
+      思考中… <span class="typing-dots"><span></span><span></span><span></span></span>
+    </div>
+  `;
+  document.getElementById('chatWindow').appendChild(row);
+  scrollToBottom();
+}
+
+function removeTyping() {
+  const el = document.getElementById('typing-row');
+  if (el) el.remove();
+}
+
+// append bot bubble with articles or status
+function appendBotMsg(html) {
+  const row = document.createElement('div');
+  row.className = 'msg-row bot';
+  row.innerHTML = `
+    <div class="msg-label">Assistant</div>
+    <div class="bubble">${html}</div>
+  `;
+  document.getElementById('chatWindow').appendChild(row);
+  scrollToBottom();
+}
+
+function appendBotStatus(text) {
+  const row = document.createElement('div');
+  row.className = 'msg-row bot';
+  row.innerHTML = `
+    <div class="msg-label">Assistant</div>
+    <div class="status-bubble">${text}</div>
+  `;
+  document.getElementById('chatWindow').appendChild(row);
+  scrollToBottom();
+}
+
+// scroll helper
+function scrollToBottom() {
+  const w = document.getElementById('chatWindow');
+  w.scrollTop = w.scrollHeight;
+}
+
+// HTML escape
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.appendChild(document.createTextNode(str));
+  return div.innerHTML;
+}
+
+// ============================================================
+// NEW: Submit feedback function
+async function submitFeedback(feedbackType, feedbackId, keywords) {
+  try {
+    const resp = await fetch('http://localhost:8000/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: sessionId,
+        feedback_id: feedbackId,
+        feedback_type: feedbackType,
+        keywords: keywords
+      })
+    });
+
+    if (!resp.ok) {
+      console.error('Feedback submission failed');
+      return false;
+    }
+
+    const data = await resp.json();
+    console.log('Feedback submitted:', data);
+    return true;
+
+  } catch (err) {
+    console.error('Error submitting feedback:', err);
+    return false;
+  }
+}
+
+// NEW: Handle feedback button click
+function handleFeedback(feedbackType, feedbackId, keywords) {
+  // Find the feedback container
+  const container = document.getElementById(`feedback-${feedbackId}`);
+  if (!container) return;
+
+  // Submit feedback
+  submitFeedback(feedbackType, feedbackId, keywords);
+
+  // Update UI to show selection
+  const goodBtn = container.querySelector('.feedback-btn.good');
+  const badBtn = container.querySelector('.feedback-btn.bad');
+  
+  goodBtn.classList.remove('selected');
+  badBtn.classList.remove('selected');
+  
+  if (feedbackType === 'good') {
+    goodBtn.classList.add('selected');
+  } else {
+    badBtn.classList.add('selected');
+  }
+
+  // Show thank you message
+  setTimeout(() => {
+    container.innerHTML = '<span class="feedback-thanks">✓ 感謝你的回饋！</span>';
+  }, 300);
+}
+// ============================================================
+
+// remove welcome block on first send
+function removeWelcome() {
+  const w = document.getElementById('welcome');
+  if (w) w.remove();
+}
+
+// ============================================================
+// UPDATED: Main send function now uses /api/chat endpoint
+async function sendMessage() {
+  const input   = document.getElementById('keywordInput');
+  const message = input.value.trim();
+  if (!message) return;
+
+  removeWelcome();
+  input.value = '';
+
+  // 1. Show user bubble
+  appendUserMsg(message);
+
+  // 2. Show typing
+  appendTyping();
+
+  try {
+    const resp = await fetch('http://localhost:8000/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: message,
+        session_id: sessionId
+      })
+    });
+
+    removeTyping();
+
+    if (!resp.ok) {
+      appendBotStatus('❌ 後端 API 發生錯誤，請稍後再試。');
+      return;
+    }
+
+    const data = await resp.json();
+
+    // Handle different response types
+    if (data.type === 'error') {
+      appendBotStatus(`❌ ${data.error}`);
+    }
+    else if (data.type === 'articles') {
+      // Show article results
+      renderArticles(data);
+    }
+    else if (data.type === 'chat') {
+      // Show conversational response
+      appendBotMsg(escapeHtml(data.message));
+    }
+
+  } catch (err) {
+    removeTyping();
+    console.error(err);
+    appendBotStatus('⚠️ 無法連接伺服器，請確認後端是否運行並再試一次。');
+  }
+}
+// ============================================================
+
+// ============================================================
+// NEW: Function to render article results with keywords and feedback buttons
+function renderArticles(data) {
+  if (!data.articles || data.articles.length === 0) {
+    appendBotStatus('⚠️ 找不到相關文章，請嘗試其他關鍵字。');
+    return;
+  }
+
+  // Store feedback_id and keywords for tracking
+  currentFeedbackId = data.feedback_id || null;
+  currentKeywords = data.keywords || [];
+
+  // Build intro message with keywords
+  let intro = escapeHtml(data.message || '找到相關文章：');
+  if (data.keywords && data.keywords.length > 0) {
+    intro += '<br/><div style="margin-top:8px;">';
+    data.keywords.forEach(kw => {
+      intro += `<span class="keywords-badge">${escapeHtml(kw)}</span>`;
+    });
+    intro += '</div>';
+  }
+
+  // Build article cards HTML
+  let cardsHtml = `<div style="font-size:13px;color:#888;margin-bottom:10px;">${intro}</div>`;
+  cardsHtml += `<div style="font-size:13px;color:#888;margin-bottom:10px;">共找到 <strong>${data.articles.length}</strong> 篇文章</div>`;
+
+  data.articles.forEach((item) => {
+    const id = cardId++;
+    const { short, isTruncated } = truncateChars(item.content, 300);
+    const titleHtml   = escapeHtml(item.title);
+    const shortHtml   = escapeHtml(short);
+    const fullHtml    = escapeHtml(item.content);
+
+    cardsHtml += `
+      <div class="article-card">
+        <div class="article-title">${titleHtml}</div>
+        <div id="short-${id}" class="article-content">${shortHtml}</div>
+        <div id="full-${id}" class="article-content" style="display:none;">${fullHtml}</div>
+        ${isTruncated
+          ? `<button id="btn-${id}" class="expand-btn" onclick="toggleArticle(${id})">展開全文 ▼</button>`
+          : ''}
+      </div>
+    `;
+  });
+
+  // NEW: Add feedback section if feedback_id is available
+  if (currentFeedbackId) {
+    cardsHtml += `
+      <div class="feedback-container" id="feedback-${escapeHtml(currentFeedbackId)}">
+        <span class="feedback-label">這些結果有幫助嗎？</span>
+        <button class="feedback-btn good" onclick="handleFeedback('good', '${escapeHtml(currentFeedbackId)}', ${JSON.stringify(currentKeywords)})">
+          👍 有幫助
+        </button>
+        <button class="feedback-btn bad" onclick="handleFeedback('bad', '${escapeHtml(currentFeedbackId)}', ${JSON.stringify(currentKeywords)})">
+          👎 沒幫助
+        </button>
+      </div>
+    `;
+  }
+
+  appendBotMsg(cardsHtml);
+}
+// ============================================================
+</script>
+</body>
+</html>
